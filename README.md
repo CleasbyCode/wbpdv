@@ -1,126 +1,197 @@
-# wbpdv 
+# wbpdv
 
-***wbpdv*** is a steganography command-line tool for concealing any file type via a **WebP** image. 
+**wbpdv** is a Linux command-line tool that encrypts a file and embeds it in the metadata of a WebP image. You can still view the image in a WebP viewer. Anyone inspecting its metadata can detect the embedded data.
 
-![Demo Image](https://github.com/CleasbyCode/wbpdv/blob/main/demo_image/wbpdv_188189.webp)  
-***Demo Image -*** ***KEY: YT2m-hZFa-TFqa-3kC9-6amo-qyvh***
+**Save the recovery KEY.** wbpdv prints it once during concealment and keeps no separate copy. Anyone with the image and KEY can recover the file. Send the KEY through a separate confidential channel.
 
-There is also a [***Web edition***](https://cleasbycode.co.uk/wbpdv/app/), which you can use immediately, as a convenient alternative to downloading and compiling the CLI source code.
+You can also use the [web edition](https://cleasbycode.co.uk/wbpdv/app/). The commands and local security guarantees below describe the native C++ CLI.
 
-## How wbpdv conceals data
+## Try the demo
 
-Unlike the common steganography method of concealing data within the pixels of a cover image ([***LSB***](https://ctf101.org/forensics/what-is-stegonagraphy/)), ***wbpdv*** embeds files within ***Chunks*** of a ***WebP*** image, such as ***iCCP*** (Mastodon/Tumblr), ***EXIF*** & ***XMP*** (Bluesky).
+[Download the original demo WebP](https://raw.githubusercontent.com/CleasbyCode/wbpdv/main/demo_image/wbpdv_188189.webp) and save it as `wbpdv_188189.webp`. After installation, run `wbpdv recover wbpdv_188189.webp` in the download directory. At the `KEY:` prompt, enter `YT2m-hZFa-TFqa-3kC9-6amo-qyvh`. The demo recovers `bitter_lesson.txt` (6,877 bytes).
 
-| Conceal&nbsp;Mode | Storage Method | Compatible Platforms |
-| :---: | :---: | :---: |
-| *(no option)* | iCCP Profile Chunk | Mastodon, Tumblr |
-| ***-b*** | EXIF / XMP Chunks | ***Bluesky*** only |
+![Demo WebP containing bitter_lesson.txt](https://raw.githubusercontent.com/CleasbyCode/wbpdv/main/demo_image/wbpdv_188189.webp)
 
-You can conceal any file type up to ***1GiB*** (final output is also capped at ***1GiB*** in standard mode), although compatible sites (*listed below*) have their own ***much smaller*** size limits and other requirements.
+## Build and install
 
-Lossless or alpha-containing cover images are automatically re-encoded to lossy RGB WebP (*quality 75*) during concealment, which discards transparency and can slightly alter visual appearance.  
+Use 64-bit Linux with CMake 3.20 or newer, [libdeflate 1.19 or newer](https://github.com/ebiggers/libdeflate/blob/master/NEWS.md) and a C++23 toolchain. Choose GCC 14 or newer, or Clang 18 or newer with libstdc++ 14 or newer. The release build uses `-march=native`, so build on the machine where you plan to run wbpdv.
 
-Your data file is compressed with ***libdeflate/zlib***, then encrypted with ***XChaCha20-Poly1305 (libsodium secretstream)*** under a ***256-bit encryption key derived by Argon2id*** from a randomly generated ***128-bit recovery KEY***, and finally embedded in the cover image.  
-
-The KEY is displayed once, at the end of conceal, printed as 24 Base58 characters (*letters and digits*) in six groups of four (*XXXX-XXXX-XXXX-XXXX-XXXX-XXXX*) and is not saved by the program. Without it, the concealed file cannot be recovered. Its last two characters form a checksum, so most typing mistakes are reported straight away.
-
-Images created before ***wbpdv 4.0*** used a numeric ***recovery PIN*** instead. They remain recoverable with that PIN (*leading zeros are ignored, as before*): ***recover*** reads the image's version and prompts for a ***KEY*** or ***PIN*** to match.
-
-## Compilation & Usage (Linux)
+On Debian or Ubuntu, start in the repository root. Check the installed versions below, as some distributions provide older packages.
 
 ```console
 $ sudo apt update
-$ sudo apt install g++ cmake ninja-build util-linux libsodium-dev zlib1g-dev libdeflate-dev libwebp-dev
-
+$ sudo apt install g++ cmake ninja-build pkg-config util-linux libsodium-dev zlib1g-dev libdeflate-dev libwebp-dev
+$ g++ --version
+$ cmake --version
+$ pkg-config --modversion libdeflate
+$ cd src
 $ chmod +x compile_wbpdv.sh
 $ ./compile_wbpdv.sh
+```
 
-$ sudo cp wbpdv /usr/bin
-$ wbpdv
+The executable is now available as `./wbpdv`. To use the commands below from any directory, install it in a directory on your `PATH`.
 
+```console
+$ sudo install -m 755 wbpdv /usr/local/bin/wbpdv
+```
+
+## Usage
+
+```text
 Usage: wbpdv conceal [-b] <cover_image> <secret_file>
        wbpdv recover <cover_image>
        wbpdv --info
+```
 
-$ wbpdv conceal your_cover_image.webp your_secret_file.doc
+### Conceal and recover a file
 
-Recovery KEY: [***1vSe-caX6-dEbg-dhT6-q3vp-dizz***]
+Start with a cover named `cover.webp` in a fresh directory. The first command creates a small text file. Your recovery KEY, output filename, file size and list of suggested platforms will vary.
+
+```console
+$ printf 'Hello, WebP!\n' > message.txt
+$ wbpdv conceal cover.webp message.txt
+
+Platform compatibility for output image:-
+
+ ✓ Mastodon
+ ✓ Tumblr
+
+Recovery KEY: [***Y3FW-X15H-qLsk-3xr7-vi2R-iJss***]
 
 Important: Keep your KEY safe, so that you can extract the hidden file.
 
-Saved "file-embedded" WEBP image: wbpdv_129462.webp (143029 bytes).
+Saved "file-embedded" WEBP image: wbpdv_374485.webp (2184 bytes).
 
 Complete!
-        
-$ wbpdv recover wbpdv_129462.webp
+```
+
+Use the filename printed by your run. Enter only the KEY between the asterisks, preserving letter case. In this example, `message.txt` is still present, so wbpdv saves the recovered copy as `message_1.txt`.
+
+```console
+$ wbpdv recover wbpdv_374485.webp
 
 KEY: ****-****-****-****-****-****
 
-Extracted hidden file: your_secret_file.doc (6165 bytes).
+Extracted hidden file: message_1.txt (13 bytes).
 
 Complete! Please check your file.
-
+$ cmp message.txt message_1.txt
 ```
-## Compatible Platforms
-*Posting size limit measured by the combined size of the cover image + your compressed hidden data file (payload):*  
 
-● ***Mastodon*** (**16MiB**)   
-● ***Tumblr***   (**9MiB**)   
-● ***Bluesky***  (**2,000,000 bytes | ~1.9MiB**)
+A successful `cmp` prints nothing. Both commands save files in the current directory and leave existing files untouched. Recovery tries numbered suffixes before the extension, preserving compound extensions such as `archive_1.tar.gz`. Recovered files use owner-only permissions (mode `0600`). Concealed images use mode `0666`. Your umask can further restrict these permissions.
 
-wbpdv ***mode*** arguments:
- 
-  ***conceal*** - Compresses, encrypts and embeds your secret data file within a ***WebP*** cover image.  
-  ***recover*** - Decrypts, uncompresses and extracts the concealed data file from a ***WebP*** cover image (*recovery KEY/PIN required*).
+### KEY and PIN entry
 
-  The ***recover*** prompt says which secret the image takes: `KEY:` for an image made with ***wbpdv 4.0*** or later, `PIN:` for an older one. Error messages follow the same rule.
+wbpdv 4.0 creates KDF4 images and prompts for a `KEY` during recovery. Each KEY represents 128 random bits as 22 Base58 characters followed by two checksum characters. The checksum catches most typing errors before decryption. Older KDF2 and KDF3 images prompt for their original numeric `PIN`. Other legacy formats may require an earlier wbpdv release.
 
-  The KEY printed by ***conceal*** is the only copy. ***conceal*** writes and flushes the KEY before publishing the output image, so if stdout cannot be written (*for example, output redirected to a full disk or a closed pipe*), no output image is saved and ***conceal*** exits with an error.
+At a terminal, secret characters appear as asterisks and grouping hyphens remain visible. Spaces and tabs are ignored. If wbpdv cannot disable terminal echo, it refuses to read the secret. Recovery also accepts a KEY or PIN through standard input.
 
-  When the KEY/PIN is typed at a terminal, each character is masked. If ***recover*** cannot turn off the terminal's echo, it refuses to read the KEY/PIN rather than show it on screen. A KEY/PIN piped in from another program is still accepted.
- 
-wbpdv ***conceal*** mode ***platform*** option:
- 
-  "***-b***" To create compatible "*file-embedded*" ***WEBP*** images for posting on the ***Bluesky*** platform, you must use the ***-b*** option with ***conceal*** mode.
-  ```console
-  $ wbpdv conceal -b my_image.webp hidden.doc
-  ```
-  These images are only compatible for posting on ***Bluesky***. Your embedded data file will be removed if posted on a different platform.
- 
-  You are also required to use the Python script [create_bsky_post.py](https://github.com/CleasbyCode/wbpdv/blob/main/src/bsky/create_bsky_post.py) (found in the repo ***src/bsky*** folder) to post the image to ***Bluesky***.
-  It will not work if you post images to ***Bluesky*** via the browser site or mobile app.  
+### Input and output limits
 
-  To use the script, you will need to create an [***app password***](https://bsky.app/settings/app-passwords) from your ***Bluesky*** account.  
+| Item | Requirement |
+| --- | --- |
+| Cover image | A non-animated `.webp` file, 30 bytes to 20 MiB, with at most 40,000,000 pixels |
+| Secret file | A non-empty regular file of any type, up to 1 GiB |
+| Secret filename | Valid UTF-8, at most 20 Unicode code points including the extension |
+| Standard output image | At most 1 GiB |
+| Bluesky output image (`-b`) | At most 2,000,000 bytes (about 1.9 MiB) |
 
-  See the [create_bsky_post.py](https://github.com/CleasbyCode/wbpdv/blob/main/src/bsky/create_bsky_post.py) script in the src/bsky folder for some basic usage examples.
-  
-https://github.com/user-attachments/assets/7c725045-b3f0-4bd1-890f-7810a721ca5c  
+The secret filename cannot start with a dot or hyphen, end with a dot or space, or contain path separators, reserved characters such as `:`, `*` and `?`, control characters or disallowed Unicode formatting characters. See the [filename checks](io_utils.cpp) for the complete rules.
+
+**The entire output image must fit.** A 1 GiB input can fit in standard mode only if compression saves enough space for the prepared cover, filename, encryption framing, metadata and padding.
+
+wbpdv discards the cover's existing metadata. It reuses a suitable opaque lossy VP8 image when possible. Lossless images and images with transparency are re-encoded as lossy WebP at quality 75. Losing transparency can substantially change the appearance. Keep the original cover.
+
+## How concealment works
+
+wbpdv packages the file in a zlib stream using libdeflate or zlib. It can use stored blocks for data that compresses poorly. It encrypts the filename and stream with libsodium's XChaCha20-Poly1305 secretstream and places the encrypted data in [WebP metadata chunks](https://developers.google.com/speed/webp/docs/riff_container).
+
+| Mode | Storage | Intended sharing workflow |
+| --- | --- | --- |
+| Default | ICC profile in the `ICCP` chunk | Mastodon or Tumblr |
+| `-b` | EXIF Artist field, with optional XMP overflow | Bluesky |
+
+Bluesky mode stores up to 65,000 bytes of the encrypted payload in EXIF. Only the overflow is Base64-encoded in XMP. Base64 adds roughly one third to the size of that portion.
+
+## Sharing and downloading images
+
+Use the **final WebP size** printed by wbpdv. The Mastodon and Tumblr figures are wbpdv's recommendations. A site can accept an upload and still remove the metadata during processing.
+
+| Platform | wbpdv guidance |
+| --- | --- |
+| Mastodon | Up to 16 MiB. Check your server's [image size limit](https://docs.joinmastodon.org/entities/Instance/). |
+| Tumblr | Up to 9 MiB. This conservative threshold is below [Tumblr's general image upload limit](https://help.tumblr.com/knowledge-base/image-gif-troubleshooting/). |
+| Bluesky | Use `-b`. Both wbpdv and the bundled helper enforce 2,000,000 bytes. |
+
+Download the **original uploaded file**. Thumbnails, resized previews, screenshots and re-encoded images can lose the embedded data. Test recovery from the downloaded copy before relying on a post. Keep your original files and KEY.
+
+### Post to Bluesky
+
+From the repository's `src` directory, create the image with `wbpdv conceal -b cover.webp message.txt`. Use the [posting helper](bsky/create_bsky_post.py) to upload the original bytes. The website and mobile app may process the image and remove its metadata.
+
+Use Python 3.11 or newer with virtual environment support. Install the pinned dependencies and create a [Bluesky app password](https://bsky.app/settings/app-passwords). Replace the example handle and enter that password at the Bash prompt. Keep your main account password and the wbpdv KEY out of the post.
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python3 -m pip install -r bsky/requirements.txt
+export ATP_AUTH_HANDLE='your-handle.bsky.social'
+read -rsp 'Bluesky app password: ' ATP_AUTH_PASSWORD
+echo
+export ATP_AUTH_PASSWORD
+```
+
+**The next command publishes immediately.** Replace the caption, filename and image description. The `--original-link-in-post` option includes a download link for one original image. To place links in the image descriptions instead, use `--original-link-in-alt`.
+
+```bash
+python3 bsky/create_bsky_post.py "My post" --image your_image.webp \
+    --alt-text "Describe the image" --original-link-in-post
+unset ATP_AUTH_PASSWORD
+```
+
+See the [helper guide](bsky/README.md) for authentication, multiple images, download links and verification.
+
+### Video demonstrations
+
+These recordings show an earlier release with numeric PINs. Current concealment generates a KEY. Platform interfaces may have changed.
+
+**1. Conceal and recover a text file with the CLI**
+
+https://github.com/user-attachments/assets/7c725045-b3f0-4bd1-890f-7810a721ca5c
+
+**2. Use the web edition to embed and recover an image**
 
 https://github.com/user-attachments/assets/5520d223-e179-4ab1-81ee-bfd8a42197f2
 
+**3. Share an embedded image on Bluesky using `-b`**
+
 https://github.com/user-attachments/assets/27a12ef6-de2d-4c7b-9bff-e85f2de18495
 
+**4. Recover an audio file from a Mastodon download**
+
 https://github.com/user-attachments/assets/ef39f5fc-caed-4bc7-a80d-ff478095415e
+
+**5. Download a WebP from Tumblr and recover the hidden file**
 
 https://github.com/user-attachments/assets/39e89290-ac20-40b6-8a27-289f8680a3d2
 
 ## Recovery KEY format
 
-This section is for anyone writing a compatible implementation. Everything below is fixed by wbpdv 4.0.
+For interoperability with wbpdv 4.0, generate 16 cryptographically random bytes and reject the all-zero value.
 
-***The KEY*** is 16 bytes from a cryptographic random number generator (*never all zero*). It is written as:
+1. **Body.** Interpret the bytes as an unsigned 128-bit big-endian integer. Encode it most significant digit first in the Bitcoin Base58 alphabet, padding on the left with `1` (zero) to exactly 22 digits.
+2. **Checksum.** Append two characters computed from the raw bytes. The domain label is 18 ASCII bytes with no terminating NUL. Use unkeyed BLAKE2b with a 32-byte digest, zero-based indexing and integer division.
 
-1. ***Body*** — the 16 bytes read as one 128-bit big-endian integer, written in Base58 as exactly 22 digits, most significant first, padded on the left with `1` (*the zero digit*). Alphabet (*Bitcoin's*): `123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz`.
-2. ***Check*** — two more characters:
-
+   ```text
+   alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
+   digest   = BLAKE2b-256(ASCII("wbpdv key check v1") || key_bytes)
+   value    = big_endian_u32(digest[0:4]) mod 3364
+   check    = alphabet[value div 58] || alphabet[value mod 58]
    ```
-   digest = BLAKE2b-256(ASCII("wbpdv key check v1") || key_bytes)   (18-byte label, no NUL; unkeyed)
-   value  = big_endian_u32(digest[0..4]) mod 3364
-   check  = alphabet[value / 58] || alphabet[value mod 58]
-   ```
-3. ***Display*** — the 24 characters in six groups of four, joined with `-`.
 
-When a KEY is entered, spaces, tabs and `-` are ignored and letters are case-sensitive. A numeric entry is an old (*pre-4.0*) PIN: leading zeros are ignored, then 1–20 digits remain (*at most 18446744073709551615, never 0*).
+3. **Display.** Separate the 24 characters into six groups of four joined by hyphens.
+
+During parsing, ignore spaces, tabs and grouping hyphens. Preserve case. A 24-character entry is a KEY candidate even if every character is a digit. For legacy PINs, discard leading zeros and accept 1–20 significant decimal digits in the range 1 to 18446744073709551615.
 
 | Key bytes (hex) | KEY |
 | --- | --- |
@@ -131,93 +202,55 @@ When a KEY is entered, spaces, tabs and `-` are ignored and letters are case-sen
 | `80000000000000000000000000000000` | `GokL-Usho-3eiV-vNYN-d1wg-fyVk` |
 | `ffffffffffffffffffffffffffffffff` | `YcVf-xkQb-6JRz-qk5k-F2tN-LvN3` |
 
-***Encryption key*** — Argon2id (*libsodium `crypto_pwhash`, ALG_ARGON2ID13, opslimit 2, memlimit 64 MiB, both recorded in the image*) with the 16 raw key bytes as the password and the random salt stored in the image (*metadata version KDF4, which has KDF3's layout*). Old images (*KDF2 and KDF3*) hash the PIN's decimal digits instead.
+**Key derivation.** KDF4 uses libsodium's `crypto_pwhash` with `crypto_pwhash_ALG_ARGON2ID13`, a 32-byte output, an operation limit of 2 and a memory limit of 64 MiB. The password is the 16 raw KEY bytes. The image stores the random salt and the two limits, with memory expressed in KiB. KDF4 shares KDF3's metadata layout. KDF2 and KDF3 use the PIN's canonical decimal digits as the password. KDF2 uses the fixed historical limits.
 
 ## Security model and limitations
 
-Understanding what ***wbpdv*** protects — and what it does not — is essential when handling sensitive material:
-
-| Property | Scope |
+| Property | What wbpdv protects |
 | --- | --- |
-| Concealed file contents | Encrypted and authenticated (*XChaCha20-Poly1305 secretstream*, Argon2id-derived 256-bit key) |
-| Embedded original filename | Encrypted and authenticated alongside the payload; independently re-validated on recovery |
-| Concealed stream integrity & truncation | Authenticated per 1 MiB frame with explicit final-frame verification before output creation |
-| Outer WebP cover image & dimensions | Public — remains an ordinary viewable WebP image |
-| Overall output file size & metadata presence | Public and observable — chunk-based embedding is not covert against metadata or size inspection |
-| Sender identity | Not authenticated — possession of the symmetric recovery KEY does not prove who created the image |
-| Safety of recovered file contents | Not assessed — treat extracted files according to their origin and file type |
+| File contents and original filename | Both are encrypted and authenticated. Recovery also checks the filename before writing. |
+| Stream integrity | [libsodium secretstream](https://doc.libsodium.org/secret-key_cryptography/secretstream) authenticates frames of up to 1 MiB of plaintext. Recovery verifies the final frame before creating the output file. |
+| Cover image and dimensions | Public. Payload authentication does not authenticate the outer image or its dimensions. |
+| Size and metadata | Observable. Inspecting the chunks can reveal the presence of a concealed file. |
+| Sender identity | Possession of a shared KEY does not establish who created the image. |
+| Recovered content | wbpdv does not check whether a file is safe to open. Treat it according to its source and type. |
 
-- **Confidential KEY handling**: The recovery KEY is the sole decryption secret and must be transmitted over a separate confidential channel.
-- **Process memory hardening & boundaries**: At startup, ***wbpdv*** makes a best-effort attempt to disable ordinary core dumps (`RLIMIT_CORE = 0`) and mark the process non-dumpable (`PR_SET_DUMPABLE = 0`), emitting a warning to stderr if either OS control cannot be established. It page-locks small cryptographic objects (*recovery KEY, derived key, secretstream state*) via reference-counted page locking over `sodium_mlock()` when OS `RLIMIT_MEMLOCK` limits allow, wipes application-owned buffers with `sodium_memzero()`, and installs wiping custom allocators for `zlib` and `libdeflate` internal state. Because OS page caches, swap (if enabled and unencrypted), kernel pipe buffers, and standard-library internals outside guarded allocators cannot be guaranteed erased by user space, sensitive deployments should use encrypted swap or disable swap and keep OS crash-reporting restricted.
-- **Temporary-file guarantees**: On Linux filesystems supporting `O_TMPFILE`, recovered plaintext and concealed outputs are written to unnamed inodes that the kernel automatically discards on crash, `SIGKILL`, or `Ctrl-C` before publication. Where `O_TMPFILE` is unavailable, ***wbpdv*** falls back to staging inside a private owner-only (`0700`) temporary directory (an abrupt crash or `SIGKILL` could leave staged data behind until removed).
-- **System dependencies**: Keep `libsodium`, `libwebp`, `zlib`, and `libdeflate` updated through your distribution's security updates.
+**KEY delivery.** Concealment writes and flushes the KEY to standard output before publishing the image. If KEY delivery fails, wbpdv exits without publishing the image. A later failure printing the completion message can occur after publication. Protect terminal scrollback, redirected output and logs that may contain the KEY.
 
-## Third-Party Software and Assets
+**Process memory.** At startup wbpdv tries to disable ordinary core dumps (`RLIMIT_CORE = 0`) and mark the process non-dumpable (`PR_SET_DUMPABLE = 0`). It warns on standard error if either operation fails. Where `RLIMIT_MEMLOCK` permits, wbpdv uses reference-counted page locks via `sodium_mlock()` for the recovery secret, derived key and secretstream state.
 
-  ### Core application
+wbpdv wipes sensitive buffers with `sodium_memzero()` and uses wiping allocators for zlib and libdeflate. Copies can remain in OS caches, swap, pipes and library internals. For sensitive deployments, use encrypted swap or disable it and restrict crash reporting.
 
-  - [libsodium](https://github.com/jedisct1/libsodium) — cryptographic random generation, Argon2id
-  key derivation and XChaCha20-Poly1305 secret streams. Dynamically linked as a system library.
-      
-      License: [ISC License](https://github.com/jedisct1/libsodium/blob/master/LICENSE)
-    
-      Copyright (c) 2013–2026 Frank Denis.
+**Temporary files.** Where supported, wbpdv uses `O_TMPFILE` for concealed images and recovered files. An unpublished, unnamed file disappears when the last descriptor closes. On filesystems without this support, wbpdv can stage output in a private directory (mode `0700`). A crash or forced termination can leave staged files, including recovered plaintext, in that directory.
 
-  - [zlib](https://github.com/madler/zlib) — Streaming zlib compression and decompression. Dynamically linked as a system library.
+Keep system libraries and helper dependencies up to date.
 
-    License: [zlib License](https://github.com/madler/zlib/blob/develop/LICENSE)
-    
-    Copyright (C) 1995–2026 Jean-loup Gailly and Mark Adler.
+## Third-party software and assets
 
-  - [libdeflate](https://github.com/ebiggers/libdeflate) — Fast whole-buffer zlib-format compression. Dynamically linked as a system library.
+### Native application
 
-    License: [MIT](https://github.com/ebiggers/libdeflate/blob/master/COPYING)
-    
-    Copyright 2016 Eric Biggers.
-    
-    Copyright 2024 Google LLC.
+The standard Linux build links to these system libraries dynamically.
 
-  - [libwebp](https://github.com/webmproject/libwebp) — WebP validation, decoding, and encoding. Dynamically linked as a system library.
-    
-    License: [BSD 3-Clause](https://github.com/webmproject/libwebp/blob/main/COPYING), with an
-    additional [patent grant](https://github.com/webmproject/libwebp/blob/main/PATENTS).
-    
-    Copyright (c) 2010, Google Inc. All rights reserved.
+| Library | Purpose | License and attribution |
+| --- | --- | --- |
+| [libsodium](https://github.com/jedisct1/libsodium) | Random generation, Argon2id and secretstream | [ISC](https://github.com/jedisct1/libsodium/blob/master/LICENSE) · © 2013–2026 Frank Denis |
+| [zlib](https://github.com/madler/zlib) | Streaming compression and decompression | [zlib](https://github.com/madler/zlib/blob/develop/LICENSE) · © 1995–2026 Jean-loup Gailly and Mark Adler |
+| [libdeflate](https://github.com/ebiggers/libdeflate) | Whole-buffer compression | [MIT](https://github.com/ebiggers/libdeflate/blob/master/COPYING) · © 2016 Eric Biggers and © 2024 Google LLC |
+| [libwebp](https://github.com/webmproject/libwebp) | Image validation, decoding and encoding | [BSD 3-Clause](https://github.com/webmproject/libwebp/blob/main/COPYING) and [patent grant](https://github.com/webmproject/libwebp/blob/main/PATENTS) · © 2010 Google Inc. All rights reserved. |
 
-  ### Incorporated source and assets
+The standard WebP template embeds a modified [sRGB-v2-micro.icc](https://github.com/saucecontrol/Compact-ICC-Profiles/blob/master/profiles/sRGB-v2-micro.icc) from [Compact ICC Profiles](https://github.com/saucecontrol/Compact-ICC-Profiles), released under [CC0 1.0](https://github.com/saucecontrol/Compact-ICC-Profiles/blob/master/license).
 
-  - [Compact ICC Profiles](https://github.com/saucecontrol/Compact-ICC-Profiles) — [A modified sRGB-v2-micro.icc](https://github.com/saucecontrol/Compact-ICC-Profiles/blob/master/profiles/sRGB-v2-micro.icc)
-    profile is embedded in the standard WebP template.
+### Optional Bluesky helper
 
-    License: [CC0 1.0 Universal](https://github.com/saucecontrol/Compact-ICC-Profiles/blob/master/license).
+The [posting helper fork](https://gist.github.com/CleasbyCode/1eb678ca1fa1975b1c1e20aeec33637e) is based on Bryan Newbold's [AT Protocol Cookbook script](https://github.com/bluesky-social/cookbook/blob/main/python-bsky-post/create_bsky_post.py), released under [CC0 1.0](https://github.com/bluesky-social/cookbook/blob/main/LICENSE-CC0).
 
-   ### Optional Bluesky posting helper
+The helper uses Python's standard-library `HTMLParser` for HTML metadata. The [requirements file](bsky/requirements.txt) pins the following packages. Links include the projects' license information.
 
-  - Bryan Newbold / ATProto Hacker Cookbook — create_bsky_post.py — Basis for the [forked](https://gist.github.com/CleasbyCode/1eb678ca1fa1975b1c1e20aeec33637e) Bluesky posting helper (src/bsky/create_bsky_post.py). 
-    For reference see the [Cookbook copy](https://github.com/bluesky-social/cookbook/blob/main/python-bsky-post/create_bsky_post.py)
-
-    License: [CC0 1.0 Universal](https://github.com/bluesky-social/cookbook/blob/main/LICENSE-CC0).
-
-  - Requests — HTTP and Bluesky API requests.
-
-    License: [Apache 2.0](https://github.com/psf/requests/blob/main/LICENSE) / [NOTICE](https://github.com/psf/requests/blob/main/NOTICE)
-    
-    Copyright 2019 Kenneth Reitz.
-
-  - Beautiful Soup 4 — HTML and Open Graph metadata parsing.
-
-    License: [MIT](https://pypi.org/project/beautifulsoup4/)
-    
-    Copyright (c) Leonard Richardson.
-
-  - Pillow — Image validation, dimensions, and aspect-ratio handling.
-
-    License: [MIT-CMU](https://github.com/python-pillow/Pillow/blob/main/LICENSE)
-    
-    PIL copyright © 1997–2011 Secret Labs AB and © 1995–2011 Fredrik Lundh and contributors.
-    
-    Pillow copyright © 2010 Jeffrey “Alex” Clark and contributors.
-    
-##
-
-
+| Package | Purpose |
+| --- | --- |
+| [Requests](https://github.com/psf/requests/blob/main/LICENSE) | HTTP and Bluesky API requests. Apache 2.0. [NOTICE](https://github.com/psf/requests/blob/main/NOTICE) © 2019 Kenneth Reitz. |
+| [Pillow](https://github.com/python-pillow/Pillow/blob/main/LICENSE) | Image validation and dimensions. MIT-CMU. PIL © 1997–2011 Secret Labs AB and © 1995–2011 Fredrik Lundh and contributors. Pillow © 2010 Jeffrey “Alex” Clark and contributors. |
+| [regex](https://pypi.org/project/regex/) | Unicode grapheme counting for post length limits |
+| [chardet](https://pypi.org/project/chardet/) | Character encoding detection for link previews |
+| [urllib3](https://pypi.org/project/urllib3/) | HTTP connections and response handling |
+| [idna](https://pypi.org/project/idna/) | Internationalized hostname handling |
