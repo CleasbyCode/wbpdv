@@ -16,7 +16,9 @@ Unlike the common steganography method of concealing data within the pixels of a
 | *(no option)* | iCCP Profile Chunk | Mastodon, Tumblr |
 | ***-b*** | EXIF / XMP Chunks | ***Bluesky*** only |
 
-You can conceal any file type up to ***1GiB***, although compatible sites (*listed below*) have their own ***much smaller*** size limits and other requirements.  
+You can conceal any file type up to ***1GiB*** (final output is also capped at ***1GiB*** in standard mode), although compatible sites (*listed below*) have their own ***much smaller*** size limits and other requirements.
+
+Lossless or alpha-containing cover images are automatically re-encoded to lossy RGB WebP (*quality 75*) during concealment, which discards transparency and can slightly alter visual appearance.  
 
 Your data file is compressed with ***libdeflate/zlib***, then encrypted with ***XChaCha20-Poly1305 (libsodium secretstream)*** under a ***256-bit encryption key derived by Argon2id*** from a randomly generated ***128-bit recovery KEY***, and finally embedded in the cover image.  
 
@@ -37,16 +39,16 @@ $ sudo cp wbpdv /usr/bin
 $ wbpdv
 
 Usage: wbpdv conceal [-b] <cover_image> <secret_file>
-       wbpdv recover <cover_image>  
+       wbpdv recover <cover_image>
        wbpdv --info
 
 $ wbpdv conceal your_cover_image.webp your_secret_file.doc
-   
-Saved "file-embedded" WEBP image: wbpdv_129462.webp (143029 bytes).
 
 Recovery KEY: [***1vSe-caX6-dEbg-dhT6-q3vp-dizz***]
 
 Important: Keep your KEY safe, so that you can extract the hidden file.
+
+Saved "file-embedded" WEBP image: wbpdv_129462.webp (143029 bytes).
 
 Complete!
         
@@ -73,7 +75,7 @@ wbpdv ***mode*** arguments:
 
   The ***recover*** prompt says which secret the image takes: `KEY:` for an image made with ***wbpdv 4.0*** or later, `PIN:` for an older one. Error messages follow the same rule.
 
-  The KEY printed by ***conceal*** is the only copy. If it cannot be written out (*for example, output redirected to a full disk or a closed pipe*), ***conceal*** deletes the image it just saved and exits with an error, as that image could never be recovered.
+  The KEY printed by ***conceal*** is the only copy. ***conceal*** writes and flushes the KEY before publishing the output image, so if stdout cannot be written (*for example, output redirected to a full disk or a closed pipe*), no output image is saved and ***conceal*** exits with an error.
 
   When the KEY/PIN is typed at a terminal, each character is masked. If ***recover*** cannot turn off the terminal's echo, it refuses to read the KEY/PIN rather than show it on screen. A KEY/PIN piped in from another program is still accepted.
  
@@ -130,6 +132,25 @@ When a KEY is entered, spaces, tabs and `-` are ignored and letters are case-sen
 | `ffffffffffffffffffffffffffffffff` | `YcVf-xkQb-6JRz-qk5k-F2tN-LvN3` |
 
 ***Encryption key*** — Argon2id (*libsodium `crypto_pwhash`, ALG_ARGON2ID13, opslimit 2, memlimit 64 MiB, both recorded in the image*) with the 16 raw key bytes as the password and the random salt stored in the image (*metadata version KDF4, which has KDF3's layout*). Old images (*KDF2 and KDF3*) hash the PIN's decimal digits instead.
+
+## Security model and limitations
+
+Understanding what ***wbpdv*** protects — and what it does not — is essential when handling sensitive material:
+
+| Property | Scope |
+| --- | --- |
+| Concealed file contents | Encrypted and authenticated (*XChaCha20-Poly1305 secretstream*, Argon2id-derived 256-bit key) |
+| Embedded original filename | Encrypted and authenticated alongside the payload; independently re-validated on recovery |
+| Concealed stream integrity & truncation | Authenticated per 1 MiB frame with explicit final-frame verification before output creation |
+| Outer WebP cover image & dimensions | Public — remains an ordinary viewable WebP image |
+| Overall output file size & metadata presence | Public and observable — chunk-based embedding is not covert against metadata or size inspection |
+| Sender identity | Not authenticated — possession of the symmetric recovery KEY does not prove who created the image |
+| Safety of recovered file contents | Not assessed — treat extracted files according to their origin and file type |
+
+- **Confidential KEY handling**: The recovery KEY is the sole decryption secret and must be transmitted over a separate confidential channel.
+- **Process memory hardening & boundaries**: At startup, ***wbpdv*** makes a best-effort attempt to disable ordinary core dumps (`RLIMIT_CORE = 0`) and mark the process non-dumpable (`PR_SET_DUMPABLE = 0`), emitting a warning to stderr if either OS control cannot be established. It page-locks small cryptographic objects (*recovery KEY, derived key, secretstream state*) via reference-counted page locking over `sodium_mlock()` when OS `RLIMIT_MEMLOCK` limits allow, wipes application-owned buffers with `sodium_memzero()`, and installs wiping custom allocators for `zlib` and `libdeflate` internal state. Because OS page caches, swap (if enabled and unencrypted), kernel pipe buffers, and standard-library internals outside guarded allocators cannot be guaranteed erased by user space, sensitive deployments should use encrypted swap or disable swap and keep OS crash-reporting restricted.
+- **Temporary-file guarantees**: On Linux filesystems supporting `O_TMPFILE`, recovered plaintext and concealed outputs are written to unnamed inodes that the kernel automatically discards on crash, `SIGKILL`, or `Ctrl-C` before publication. Where `O_TMPFILE` is unavailable, ***wbpdv*** falls back to staging inside a private owner-only (`0700`) temporary directory (an abrupt crash or `SIGKILL` could leave staged data behind until removed).
+- **System dependencies**: Keep `libsodium`, `libwebp`, `zlib`, and `libdeflate` updated through your distribution's security updates.
 
 ## Third-Party Software and Assets
 
